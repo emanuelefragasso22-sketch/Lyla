@@ -38,6 +38,7 @@ button,input,textarea{font:inherit;color:inherit}
 .ibtn{min-width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 80%,transparent);backdrop-filter:blur(6px);padding:0 14px;cursor:pointer;font-size:14px}
 .ibtn[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
 .tools{display:flex;gap:8px}
+.load3d{position:absolute;left:0;right:0;bottom:45%;text-align:center;font-size:14px;color:var(--soft)}
 .notice{position:absolute;left:16px;right:16px;bottom:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14px;display:none}
 </style>
 <div class="app">
@@ -47,6 +48,7 @@ button,input,textarea{font:inherit;color:inherit}
     <div class="tools"><button class="ibtn" id="voiceBtn" aria-pressed="false" hidden>Voce</button><button class="ibtn" id="menuBtn" aria-label="Diario">Diario</button></div>
   </div>
   <div class="notice" id="notice"></div>
+  <div class="load3d" id="load3d">Lyla sta arrivando…</div>
 </section>
 
 <style>
@@ -56,6 +58,7 @@ button,input,textarea{font:inherit;color:inherit}
 .msg.u{align-self:flex-end;background:var(--me);color:var(--meink);border-bottom-right-radius:6px}
 .msg .a{display:block;font-style:italic;color:var(--soft);font-size:15px;margin-bottom:4px}
 .msg.u .a{color:inherit;opacity:.75}
+.msg .fail{display:block;margin-top:6px;font-size:13px;background:none;border:0;padding:4px 0;color:inherit;opacity:.8;text-decoration:underline;cursor:pointer}
 .typing{align-self:flex-start;color:var(--soft);font-size:14px;font-style:italic;padding:0 6px}
 .bar{display:flex;gap:8px;padding:10px max(4vw,14px) 12px;border-top:1px solid var(--line);background:var(--bg)}
 .bar textarea{flex:1;resize:none;height:48px;max-height:140px;border-radius:24px;border:1px solid var(--line);background:var(--card);padding:12px 16px;font-size:16px;line-height:1.4}
@@ -96,134 +99,79 @@ button,input,textarea{font:inherit;color:inherit}
   <label for="keyIn">Chiave API</label><input id="keyIn" type="password" autocomplete="off" spellcheck="false">
   <label for="modelIn">Modello (lascia vuoto per sceglierlo in automatico)</label><input id="modelIn" autocomplete="off" spellcheck="false" placeholder="automatico">
   <div class="empty" id="modelInfo"></div>
+  <h3>Aspetto di Lyla</h3>
+  <div class="empty">Per una Lyla più realistica carica un modello .vrm: puoi crearlo gratis con VRoid Studio (caschetto, occhi marroni…) oppure scaricarne uno da VRoid Hub, se l'autore ne permette l'uso. Resta salvato solo su questo telefono.</div>
+  <div class="row" style="margin-top:12px"><label class="ibtn" style="display:inline-flex;align-items:center;margin:0;color:var(--ink)">Carica modello .vrm<input type="file" id="vrmIn" accept=".vrm,.glb" hidden></label><button class="ibtn" id="vrmReset">Usa la Lyla base</button></div>
+  <div class="empty" id="vrmInfo"></div>
   <div class="row"><button class="ibtn" id="closeBtn">Chiudi</button><button class="ibtn danger" id="resetBtn">Ricomincia da capo</button></div>
 </div></div>
 
-<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
 <script>
+window.anim={emo:'neutra',talk:0,look:[0,0]};
+window.EMO_LIST=['neutra','felice','divertita','imbarazzata','triste','sorpresa','pensierosa','irritata','maliziosa','tenera'];
 {
 const $=id=>document.getElementById(id);
-const EMO={neutra:[.002,0,0,0,0,0],felice:[.009,.002,0,.15,.05,0],divertita:[.011,.003,0,.12,.09,.15],imbarazzata:[.004,.003,.18,.65,-.1,0],triste:[-.006,.001,.3,0,-.06,0],sorpresa:[0,.009,0,.1,0,.55],pensierosa:[.001,.002,-.12,0,.12,0],irritata:[-.004,-.004,-.28,0,0,0],maliziosa:[.008,.001,-.1,.25,.1,0],tenera:[.006,.002,.12,.35,.08,0]};
-// ---------- 3D ----------
-const S=$('stage');let R=null,anim={emo:'neutra',talk:0,look:[0,0]};
-const P={curve:.002,brow:0,browR:0,blush:0,tilt:0,open:0};
-try{
-const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
-renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputEncoding=THREE.sRGBEncoding;
-S.prepend(renderer.domElement);
-const scene=new THREE.Scene();
-const cam=new THREE.PerspectiveCamera(30,1,.05,30);
-const M=(c,r=.6,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:r},o));
-const mesh=(g,m,p,s)=>{const x=new THREE.Mesh(g,m);if(p)x.position.set(...p);if(s)x.scale.set(...s);return x};
-const skin=M(0xe9b995,.55),hair=M(0x2a1912,.45,{side:THREE.DoubleSide}),sweat=M(0x7a3b4d,.85),wood=M(0x5b3b28,.7);
-scene.add(new THREE.HemisphereLight(0xfff1e2,0x2a3a38,.75));
-const key=new THREE.DirectionalLight(0xffe0c2,1.15);key.position.set(1.2,2.4,2);scene.add(key);
-const rim=new THREE.DirectionalLight(0x9fd3ff,.55);rim.position.set(-1.5,2,-1.5);scene.add(rim);
-const lamp=new THREE.PointLight(0xffc68f,1.2,4);lamp.position.set(-.55,1.95,-.6);scene.add(lamp);
-// pianerottolo: parete, porta, applique
-scene.add(mesh(new THREE.PlaneGeometry(8,5),M(0x23403b,.95),[0,1.5,-1.3]));
-const door=new THREE.Group();door.position.set(.62,1.05,-1.26);scene.add(door);
-door.add(mesh(new THREE.BoxGeometry(.9,2.1,.04),wood));
-door.add(mesh(new THREE.BoxGeometry(1,2.2,.02),M(0xd9d2c4,.8),[0,.03,-.02]));
-door.add(mesh(new THREE.SphereGeometry(.03,16,12),M(0xc9a66b,.3,{metalness:.8}),[-.33,-.02,.04]));
-door.add(mesh(new THREE.BoxGeometry(.1,.06,.01),M(0xc9a66b,.3,{metalness:.8}),[0,.55,.03]));
-scene.add(mesh(new THREE.SphereGeometry(.09,24,16),M(0xfff0d8,.4,{emissive:0xffc68f,emissiveIntensity:1.4}),[-.55,1.95,-1.2]));
-// corpo
-const body=new THREE.Group();scene.add(body);
-const torso=mesh(new THREE.CapsuleGeometry(.14,.26,8,28),sweat,[0,1.2,0],[1.18,1,.72]);body.add(torso);
-const collar=mesh(new THREE.TorusGeometry(.048,.014,10,28),sweat,[0,1.455,0]);collar.rotation.x=Math.PI/2;body.add(collar);
-[-1,1].forEach(s=>{const a=mesh(new THREE.CapsuleGeometry(.047,.3,6,16),sweat,[s*.2,1.19,0]);a.rotation.z=s*.13;body.add(a)});
-body.add(mesh(new THREE.CylinderGeometry(.038,.045,.12,20),skin,[0,1.49,0]));
-// testa
-const head=new THREE.Group();head.position.set(0,1.62,0);body.add(head);
-head.add(mesh(new THREE.SphereGeometry(.1,48,32),skin,[0,0,0],[.9,1.1,.98]));
-head.add(mesh(new THREE.SphereGeometry(.07,32,24),skin,[0,-.052,.016],[.95,.85,1]));
-const eyes=[];
-[-1,1].forEach(s=>{const e=new THREE.Group();e.position.set(s*.034,.012,.079);head.add(e);eyes.push(e);
- e.add(mesh(new THREE.SphereGeometry(.0135,20,14),M(0xf7f3ee,.3),0,[1,1,.6]));
- e.add(mesh(new THREE.SphereGeometry(.0082,20,14),M(0x5a321c,.25),[0,0,.0075],[1,1,.5]));
- e.add(mesh(new THREE.SphereGeometry(.0043,12,10),M(0x0d0806,.2),[0,0,.0108],[1,1,.4]));
- e.add(mesh(new THREE.SphereGeometry(.0018,8,6),M(0xffffff,.1,{emissive:0xffffff}),[.003,.003,.012]))});
-const brows=[-1,1].map(s=>{const b=mesh(new THREE.BoxGeometry(.03,.0045,.006),hair,[s*.035,.04,.088]);head.add(b);return b});
-head.add(mesh(new THREE.SphereGeometry(.011,16,12),skin,[0,-.012,.098],[.8,1,1.1]));
-const blush=[-1,1].map(s=>{const b=mesh(new THREE.CircleGeometry(.017,24),new THREE.MeshBasicMaterial({color:0xff7f86,transparent:true,opacity:0,depthWrite:false}),[s*.052,-.022,.084]);b.rotation.y=s*.55;head.add(b);return b});
-const lipM=M(0xb4535b,.45);let lip=null,lastC=99;
-const mouthIn=mesh(new THREE.SphereGeometry(.012,20,14),M(0x3e1418,.8),[0,-.047,.083],[1.35,.05,.45]);head.add(mouthIn);
-const setLip=c=>{if(lip){head.remove(lip);lip.geometry.dispose()}const cv=new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.021,0,0),new THREE.Vector3(0,-c*2,.006),new THREE.Vector3(.021,0,0));lip=mesh(new THREE.TubeGeometry(cv,20,.0032,8),lipM,[0,-.044+c,.084]);head.add(lip);lastC=c};
-// caschetto
-const PI=Math.PI;
-head.add(mesh(new THREE.SphereGeometry(.108,48,32,0,2*PI,0,1.3),hair,[0,.006,-.004],[.97,1.1,1.04]));
-head.add(mesh(new THREE.SphereGeometry(.113,56,32,PI/2+.62,2*PI-1.24,.2,1.95),hair,[0,.002,-.006],[1,1.12,1.04]));
-head.add(mesh(new THREE.SphereGeometry(.112,40,20,PI/2-.85,1.7,.22,.86),hair,[0,.004,.002],[.98,1.1,1.05]));
-[-1,1].forEach(s=>{const t=mesh(new THREE.SphereGeometry(.03,16,12),hair,[s*.083,-.06,.035],[.55,1.25,.9]);head.add(t)});
-R={renderer,scene,cam,head,body,torso,eyes,brows,blush,mouthIn,setLip,get lastC(){return lastC}};
-const size=()=>{const w=S.clientWidth,h=S.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.fov=w/h<.9?36:30;
- const d=w/h<.9?1.25:1.05;cam.position.set(0,1.56,d);cam.lookAt(0,1.5,0);cam.updateProjectionMatrix()};
-const ro=new ResizeObserver(size);ro.observe(S);size();
-S.addEventListener('pointermove',e=>{const r=S.getBoundingClientRect();anim.look=[(e.clientX-r.left)/r.width-.5,(e.clientY-r.top)/r.height-.5]});
-S.addEventListener('pointerleave',()=>anim.look=[0,0]);
-let blinkAt=2,clock=new THREE.Clock();
-const lerp=(a,b,k)=>a+(b-a)*k;
-renderer.setAnimationLoop(()=>{const t=clock.getElapsedTime(),k=.07,T=EMO[anim.emo]||EMO.neutra;
- P.curve=lerp(P.curve,T[0],k);P.brow=lerp(P.brow,T[1],k);P.browR=lerp(P.browR,T[2],k);P.blush=lerp(P.blush,T[3],k);P.tilt=lerp(P.tilt,T[4],k);
- const talk=anim.talk?(.25+.75*Math.abs(Math.sin(t*13)*Math.sin(t*5.3))):0;P.open=lerp(P.open,Math.max(T[5],talk),.35);
- torso.scale.y=1+Math.sin(t*1.7)*.012;
- head.rotation.y=lerp(head.rotation.y,anim.look[0]*.5+Math.sin(t*.4)*.06,.05);
- head.rotation.x=lerp(head.rotation.x,anim.look[1]*.3+Math.sin(t*.6)*.025,.05);
- head.rotation.z=lerp(head.rotation.z,P.tilt+Math.sin(t*.5)*.02,.05);
- brows.forEach((b,i)=>{b.position.y=.04+P.brow;b.rotation.z=(i?-1:1)*P.browR});
- blush.forEach(b=>b.material.opacity=P.blush*.55);
- if(t>blinkAt){const p=(t-blinkAt)/.14;const s=p<1?Math.abs(1-2*p)*.9+.1:1;eyes.forEach(e=>e.scale.y=s);if(p>=1)blinkAt=t+2+Math.random()*4}
- if(Math.abs(P.curve-lastC)>.0004)setLip(P.curve);
- mouthIn.scale.y=.05+P.open*.9;
- renderer.render(scene,cam)});
-setLip(.002);
-}catch(e){}
-
+const anim=window.anim,EMO=Object.fromEntries(window.EMO_LIST.map(k=>[k,1]));
 // ---------- stato ----------
-const START={v:1,nome:'',legame:10,umore:'curiosa',tratti:[],ricordi:[],riassunto:'',msgs:[{r:'l',a:'Sul pianerottolo, Lyla armeggia con le chiavi tenendo in equilibrio due buste della spesa. Una mela scivola fuori e rotola fino alla tua porta.',t:'Oh no… scusa! Riesci a fermarla? Ho le mani occupate e la dignità sul pavimento.',e:'imbarazzata'}]};
-let st=JSON.parse(JSON.stringify(START)),docRef=null,busy=false,voice=false,saving=Promise.resolve();
-let cfg={key:'',model:'',auto:''};try{Object.assign(cfg,JSON.parse(localStorage.getItem('lyla_cfg')||'{}'))}catch(e){}
+const START={v:2,nome:'',legame:10,umore:'curiosa',tratti:[],ricordi:[],riassunto:'',msgs:[{r:'l',a:'Sul pianerottolo, Lyla armeggia con le chiavi tenendo in equilibrio due buste della spesa. Una mela scivola fuori e rotola fino alla tua porta.',t:'Oh no… scusa! Riesci a fermarla? Ho le mani occupate e la dignità sul pavimento.',e:'imbarazzata',ts:Date.now()}]};
+const fresh=()=>JSON.parse(JSON.stringify(START));
+let st=fresh(),busy=false,voice=false,speaking=false;
+let cfg={key:'',model:'',auto:'',ti:0};try{Object.assign(cfg,JSON.parse(localStorage.getItem('lyla_cfg')||'{}'))}catch(e){}
 const saveCfg=()=>{try{localStorage.setItem('lyla_cfg',JSON.stringify(cfg))}catch(e){}};
+const save=()=>{try{localStorage.setItem('lyla',JSON.stringify(st))}catch(e){}};
+const PH=[[0,'vicini che si salutano appena'],[20,'conoscenti'],[40,'amici'],[60,'amici stretti'],[80,'molto legati']];
+const phase=()=>PH.filter(p=>st.legame>=p[0]).pop()[1];
+
+// ---------- Gemini ----------
 const API='https://generativelanguage.googleapis.com/v1beta';
+const THINK=[{thinkingLevel:'minimal'},{thinkingLevel:'low'},{thinkingBudget:0},null];
 async function pickModel(){const r=await fetch(API+'/models?pageSize=200',{headers:{'x-goog-api-key':cfg.key}});
  if(!r.ok)throw{code:r.status===429?'rate_limited':'key'};const j=await r.json();
  const all=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/',''));
  const ver=n=>parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0);
  const bad=/(tts|audio|image|live|embed|robotics|computer|thinking|exp|8b)/;
  const pick=f=>all.filter(n=>/^gemini-.*flash/.test(n)&&!bad.test(n)&&f(n)).sort((a,b)=>ver(b)-ver(a)||a.length-b.length)[0];
- cfg.auto=pick(n=>!/lite|preview/.test(n))||pick(n=>!/lite/.test(n))||pick(()=>true)||'';saveCfg();if(!cfg.auto)throw{code:'nomodel'}}
-async function sample(input,opts={},retry=true){if(!cfg.key)throw{code:'nokey'};
+ cfg.auto=pick(n=>!/lite|preview/.test(n))||pick(n=>!/lite/.test(n))||pick(()=>true)||'';cfg.ti=0;saveCfg();if(!cfg.auto)throw{code:'nomodel'}}
+// call: risposta completa; con onPartial riceve il testo man mano (streaming)
+async function call(text,{json=true,onPartial=null}={},tries=0){
+ if(!cfg.key)throw{code:'nokey'};
  if(!cfg.model&&!cfg.auto)await pickModel();const model=cfg.model||cfg.auto;
- const text=typeof input==='string'?input:input.map(m=>m.content).join('\n');
- const r=await fetch(API+'/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
-  body:JSON.stringify({contents:[{role:'user',parts:[{text}]}],generationConfig:{temperature:opts.json?1:.4,...(opts.json?{responseMimeType:'application/json'}:{})}})});
- if(r.status===404&&retry&&!cfg.model){cfg.auto='';return sample(input,opts,false)}
+ const gen={temperature:json?1:.4,maxOutputTokens:600,...(json?{responseMimeType:'application/json'}:{})};
+ const th=THINK[Math.min(cfg.ti||0,THINK.length-1)];if(th)gen.thinkingConfig=th;
+ const url=API+'/models/'+encodeURIComponent(model)+(onPartial?':streamGenerateContent?alt=sse':':generateContent');
+ const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},body:JSON.stringify({contents:[{role:'user',parts:[{text}]}],generationConfig:gen})});
+ if(r.status===404&&tries<1&&!cfg.model){cfg.auto='';return call(text,{json,onPartial},tries+1)}
  if(r.status===429)throw{code:'rate_limited'};
- if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(e){}throw{code:r.status===400||r.status===403?'key':'http',message:m}}
- const j=await r.json();const c=j.candidates&&j.candidates[0];
- const out=c&&c.content&&c.content.parts?c.content.parts.filter(p=>!p.thought).map(p=>p.text||'').join(''):'';
- if(!out)throw{code:'blocked'};return{text:out}}
-const tts={speak(t){return new Promise((res,rej)=>{try{const u=new SpeechSynthesisUtterance(t);u.lang='it-IT';
- const v=speechSynthesis.getVoices().filter(v=>/^it/i.test(v.lang));u.voice=v.find(x=>/female|donna|elsa|alice|isabella/i.test(x.name))||v[0]||null;u.pitch=1.05;
- u.onend=res;u.onerror=rej;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){rej(e)}})},stop(){try{speechSynthesis.cancel()}catch(e){}}};
-const PH=[[0,'vicini che si salutano appena'],[20,'conoscenti'],[40,'amici'],[60,'amici stretti'],[80,'molto legati']];
-const phase=()=>PH.filter(p=>st.legame>=p[0]).pop()[1];
-const save=()=>{try{localStorage.setItem('lyla',JSON.stringify(st))}catch(e){}};
+ if(!r.ok){let m='';try{m=(await r.json()).error.message||''}catch(e){}
+  if(r.status===400&&/think/i.test(m)&&(cfg.ti||0)<THINK.length-1&&tries<4){cfg.ti=(cfg.ti||0)+1;saveCfg();return call(text,{json,onPartial},tries+1)}
+  throw{code:r.status===400||r.status===403?'key':'http',message:m}}
+ const pick=j=>{const c=j.candidates&&j.candidates[0];return c&&c.content&&c.content.parts?c.content.parts.filter(p=>!p.thought).map(p=>p.text||'').join(''):''};
+ let out='';
+ if(!onPartial||!r.body){out=pick(await r.json())}
+ else{const rd=r.body.getReader(),dec=new TextDecoder();let buf='';
+  for(;;){const{done,value}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});let i;
+   while((i=buf.indexOf('\n'))>=0){const line=buf.slice(0,i).trim();buf=buf.slice(i+1);
+    if(line.startsWith('data:')){try{out+=pick(JSON.parse(line.slice(5)));onPartial(out)}catch(e){}}}}}
+ if(!out.trim())throw{code:'blocked'};return out}
+function field(out,key){const m=out.match(new RegExp('"'+key+'"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)'));if(!m)return'';
+ const raw=m[1].replace(/\\u[0-9a-fA-F]{0,3}$|\\$/,'');try{return JSON.parse('"'+raw+'"')}catch(e){return raw.replace(/\\n/g,'\n').replace(/\\"/g,'"')}}
+function parse(txt){try{const a=txt.indexOf('{'),b=txt.lastIndexOf('}');return JSON.parse(txt.slice(a,b+1))}catch(e){return{azione:field(txt,'azione'),battuta:field(txt,'battuta')||txt.replace(/[{}"]/g,'').trim()}}}
+
+// ---------- chat UI ----------
 const log=$('log');
-function bubble(m,typewrite){const d=document.createElement('div');d.className='msg '+m.r;
- if(m.a){const a=document.createElement('span');a.className='a';a.textContent=m.a;d.append(a)}
- const tx=document.createElement('span');d.append(tx);log.append(d);
- if(!typewrite||matchMedia('(prefers-reduced-motion:reduce)').matches){tx.textContent=m.t;log.scrollTop=log.scrollHeight;return Promise.resolve()}
- return new Promise(res=>{let i=0;anim.talk=1;const iv=setInterval(()=>{i+=2;tx.textContent=m.t.slice(0,i);log.scrollTop=log.scrollHeight;if(i>=m.t.length){clearInterval(iv);if(!speaking)anim.talk=0;res()}},28)})}
+function bubble(m){const d=document.createElement('div');d.className='msg '+m.r;
+ const a=document.createElement('span');a.className='a';const tx=document.createElement('span');d.append(a,tx);
+ const set=(aa,tt)=>{a.textContent=aa||'';a.hidden=!aa;tx.textContent=tt||''};set(m.a,m.t);
+ log.append(d);log.scrollTop=log.scrollHeight;return{el:d,set}}
 function render(){log.textContent='';st.msgs.forEach(m=>bubble(m));hud();const last=[...st.msgs].reverse().find(m=>m.r==='l');anim.emo=last&&last.e||'neutra'}
 function hud(){$('mood').textContent=phase()+' · '+st.umore;$('bondbar').style.width=Math.max(4,st.legame)+'%'}
-function notice(t){const n=$('notice');n.textContent=t;n.style.display=t?'block':'none'}
+let nt=0;function notice(t,ms=7000){const n=$('notice');n.textContent=t;n.style.display=t?'block':'none';clearTimeout(nt);if(t)nt=setTimeout(()=>notice(''),ms)}
+const typing=t=>{const ty=document.createElement('div');ty.className='typing';ty.textContent=t;log.append(ty);log.scrollTop=log.scrollHeight;return ty};
+function errText(e){return e&&e.code==='rate_limited'?'Hai raggiunto il limite gratuito di Gemini per ora: riprova tra un po\'.':e&&e.code==='key'?'Gemini ha rifiutato la richiesta: controlla la chiave nel Diario.'+(e.message?' ('+e.message.slice(0,120)+')':''):e&&e.code==='blocked'?'Gemini non ha risposto a questo messaggio: prova a riformularlo.':e&&e.code==='nomodel'?'Nessun modello Gemini disponibile per questa chiave.':e&&e.code==='nokey'?'Prima incolla la tua chiave Gemini nel Diario.':navigator.onLine===false?'Sei offline: Lyla risponde quando torni connesso.':'Connessione interrotta: tocca "Riprova".'}
 
-// ---------- prompt ----------
 function prompt(userText,ore){
  const ora=new Date(),h=ora.getHours(),giorno=ora.toLocaleDateString('it-IT',{weekday:'long'});
- const conv=st.msgs.slice(-22).map(m=>(m.r==='l'?'LYLA: '+(m.a?'['+m.a+'] ':''):'UTENTE: ')+m.t).join('\n');
+ const conv=(userText===null?st.msgs:st.msgs.slice(0,-1)).slice(-16).map(m=>(m.r==='l'?'LYLA: '+(m.a?'['+m.a+'] ':''):'UTENTE: ')+m.t).join('\n');
  return `Interpreti Lyla in un roleplay testuale in italiano con l'utente. Rispondi SOLO con un oggetto JSON valido, nient'altro.
 
 SCHEDA FISSA
@@ -250,66 +198,230 @@ CONVERSAZIONE RECENTE
 ${conv}
 ${userText===null?`(L'utente non si fa sentire da circa ${ore} ore. Lyla prende l'iniziativa in modo realistico e coerente con l'ora, il legame e ciò che è successo: un biglietto sotto la porta, un messaggio sul telefono se hanno i numeri, bussa per un motivo, lo incrocia sulle scale… Se il legame è basso resta un gesto piccolo e da vicina di casa.)`:'UTENTE: '+userText}
 
-FORMATO DELLA RISPOSTA
-{"azione":"...","battuta":"...","emozione":"una tra ${Object.keys(EMO).join('|')}","umore":"1-3 parole sul suo stato d'animo ora","legame":numero intero da -3 a 3 (come cambia il legame dopo questo scambio),"tratti":[al massimo un lato nuovo di Lyla davvero emerso in questa risposta, breve, altrimenti vuoto],"ricordi":[fatti nuovi e duraturi che l'utente ha appena detto di sé, brevi, altrimenti vuoto],"nome_utente":"il nome dell'utente solo se l'ha appena detto, altrimenti vuoto"}`}
+FORMATO DELLA RISPOSTA (in quest'ordine)
+{"azione":"...","battuta":"...","emozione":"una tra ${window.EMO_LIST.join('|')}","umore":"1-3 parole sul suo stato d'animo ora","legame":numero intero da -3 a 3 (come cambia il legame dopo questo scambio),"tratti":[al massimo un lato nuovo di Lyla davvero emerso in questa risposta, breve, altrimenti vuoto],"ricordi":[fatti nuovi e duraturi che l'utente ha appena detto di sé, brevi, altrimenti vuoto],"nome_utente":"il nome dell'utente solo se l'ha appena detto, altrimenti vuoto"}`}
 
-function parse(txt){try{const a=txt.indexOf('{'),b=txt.lastIndexOf('}');return JSON.parse(txt.slice(a,b+1))}catch(e){return{battuta:txt.replace(/[{}"]/g,'').trim()}}}
+function apply(j,init){
+ const m={r:'l',a:String(j.azione||'').trim(),t:String(j.battuta||'').trim(),e:EMO[j.emozione]?j.emozione:'neutra',ts:Date.now()};if(init)m.init=1;
+ if(!init)st.legame=Math.max(0,Math.min(100,st.legame+Math.max(-3,Math.min(3,parseInt(j.legame)||0))));
+ if(j.umore)st.umore=String(j.umore).slice(0,40);
+ (Array.isArray(j.tratti)?j.tratti:[]).forEach(x=>{x=String(x).trim();if(x&&!st.tratti.includes(x))st.tratti.push(x.slice(0,120))});
+ (Array.isArray(j.ricordi)?j.ricordi:[]).forEach(x=>{x=String(x).trim();if(x&&!st.ricordi.includes(x))st.ricordi.push(x.slice(0,140))});
+ st.tratti=st.tratti.slice(-30);st.ricordi=st.ricordi.slice(-40);
+ if(j.nome_utente&&String(j.nome_utente).trim())st.nome=String(j.nome_utente).trim().slice(0,30);
+ st.msgs.push(m);anim.emo=m.e;hud();save();return m}
+function speak(t){if(!voice||!('speechSynthesis' in window))return;try{const u=new SpeechSynthesisUtterance(t);u.lang='it-IT';
+ const v=speechSynthesis.getVoices().filter(v=>/^it/i.test(v.lang));u.voice=v.find(x=>/female|donna|elsa|alice|isabella/i.test(x.name))||v[0]||null;u.pitch=1.05;
+ u.onstart=()=>{speaking=true;anim.talk=1};u.onend=u.onerror=()=>{speaking=false;anim.talk=0};speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}
 
-async function compact(){if(st.msgs.length<52||!sample)return;const old=st.msgs.slice(0,24);
- try{const r=await sample(`Aggiorna questo riassunto di un roleplay tra Lyla (vicina di casa) e l'utente, integrando i nuovi scambi. Massimo 140 parole, in italiano, solo fatti e momenti importanti per la relazione, terza persona. Rispondi solo con il riassunto.\n\nRIASSUNTO ATTUALE: ${st.riassunto||'(vuoto)'}\n\nNUOVI SCAMBI:\n${old.map(m=>(m.r==='l'?'Lyla: ':'Utente: ')+(m.a?'['+m.a+'] ':'')+m.t).join('\n')}`);
-  st.riassunto=r.text.trim().slice(0,1400);st.msgs=st.msgs.slice(24);save()}catch(e){}}
+let failEl=null;
+function markFail(e){if(failEl)failEl.remove();const lastU=[...log.querySelectorAll('.msg.u')].pop();
+ if(lastU){failEl=document.createElement('button');failEl.className='fail';failEl.textContent='Non ancora risposto · Riprova';failEl.onclick=()=>{failEl.remove();failEl=null;reply()};lastU.append(failEl)}
+ if(!document.hidden)notice(errText(e))}
 
-let speaking=false;
-async function send(text){if(busy||!text.trim())return;
- if(!cfg.key){openSheet();notice('Prima incolla la tua chiave Gemini nel Diario.');setTimeout(()=>notice(''),6000);return}
- busy=true;$('send').disabled=true;const um={r:'u',t:text.trim(),ts:Date.now()};
- const p=prompt(um.t);st.msgs.push(um);bubble(um);
- const ty=document.createElement('div');ty.className='typing';ty.textContent='Lyla sta scrivendo…';log.append(ty);log.scrollTop=log.scrollHeight;anim.emo='pensierosa';
- try{const r=await sample(p,{json:true});ty.remove();
-  const j=parse(r.text||'');const m={r:'l',a:String(j.azione||'').trim(),t:String(j.battuta||'…').trim(),e:EMO[j.emozione]?j.emozione:'neutra',ts:Date.now()};
-  st.legame=Math.max(0,Math.min(100,st.legame+Math.max(-3,Math.min(3,parseInt(j.legame)||0))));
-  if(j.umore)st.umore=String(j.umore).slice(0,40);
-  (Array.isArray(j.tratti)?j.tratti:[]).forEach(x=>{x=String(x).trim();if(x&&!st.tratti.includes(x))st.tratti.push(x.slice(0,120))});
-  (Array.isArray(j.ricordi)?j.ricordi:[]).forEach(x=>{x=String(x).trim();if(x&&!st.ricordi.includes(x))st.ricordi.push(x.slice(0,140))});
-  st.tratti=st.tratti.slice(-30);st.ricordi=st.ricordi.slice(-40);
-  if(j.nome_utente&&String(j.nome_utente).trim())st.nome=String(j.nome_utente).trim().slice(0,30);
-  st.msgs.push(m);anim.emo=m.e;hud();save();
-  if(voice&&tts){speaking=true;anim.talk=1;tts.speak(m.t).catch(()=>{}).finally(()=>{speaking=false;anim.talk=0})}
-  await bubble(m,true);compact()}
- catch(e){ty.remove();st.msgs.pop();log.lastChild&&log.lastChild.remove();$('inp').value=text;
-  notice(e&&e.code==='rate_limited'?'Lyla ha bisogno di un attimo: riprova tra poco.':e&&e.code==='key'?'Gemini ha rifiutato la richiesta: controlla la chiave nel Diario.'+(e.message?' ('+e.message.slice(0,120)+')':''):e&&e.code==='blocked'?'Gemini non ha risposto a questo messaggio: prova a riformularlo.':e&&e.code==='nomodel'?'Nessun modello Gemini disponibile per questa chiave.':navigator.onLine===false?'Sei offline: Lyla risponde quando torni connesso.':'Qualcosa è andato storto, riprova.');setTimeout(()=>notice(''),7000)}
- busy=false;$('send').disabled=false}
+// risponde all'ultimo messaggio dell'utente (anche dopo un'uscita dall'app)
+async function reply(){const last=st.msgs[st.msgs.length-1];if(busy||!last||last.r!=='u')return;
+ if(!cfg.key){openSheet();notice(errText({code:'nokey'}));return}
+ busy=true;if(failEl){failEl.remove();failEl=null}
+ const ty=typing('Lyla sta scrivendo…');anim.emo='pensierosa';let b=null;
+ try{const out=await call(prompt(last.t),{onPartial:o=>{const a=field(o,'azione'),t=field(o,'battuta');if(a||t){if(!b){ty.remove();b=bubble({r:'l'})}b.set(a,t);anim.talk=1;log.scrollTop=log.scrollHeight}}});
+  ty.remove();const m=apply(parse(out));if(!b)b=bubble(m);b.set(m.a,m.t);if(!speaking)anim.talk=0;speak(m.t);compact()}
+ catch(e){ty.remove();if(b)b.el.remove();anim.talk=0;markFail(e)}
+ busy=false}
+function send(text){text=text.trim();if(!text)return;if(busy){notice('Aspetta che Lyla finisca di rispondere.',3000);return}
+ const um={r:'u',t:text,ts:Date.now()};st.msgs.push(um);save();bubble(um);reply()}
 
-// ---------- UI ----------
+async function initiative(){if(busy||!cfg.key||document.hidden)return;const last=st.msgs[st.msgs.length-1];if(!last)return;
+ if(last.r==='u'){reply();return}
+ const ore=Math.round((Date.now()-(last.ts||Date.now()))/36e5);if(ore<3||last.init)return;
+ busy=true;const ty=typing('Lyla ti cerca…');
+ try{const m=apply(parse(await call(prompt(null,ore))),true);ty.remove();if(m.t||m.a){bubble(m);speak(m.t)}else st.msgs.pop()}catch(e){ty.remove()}busy=false}
+
+async function compact(){if(st.msgs.length<52)return;const old=st.msgs.slice(0,24);
+ try{const r=await call(`Aggiorna questo riassunto di un roleplay tra Lyla (vicina di casa) e l'utente, integrando i nuovi scambi. Massimo 140 parole, in italiano, solo fatti e momenti importanti per la relazione, terza persona. Rispondi solo con il riassunto.\n\nRIASSUNTO ATTUALE: ${st.riassunto||'(vuoto)'}\n\nNUOVI SCAMBI:\n${old.map(m=>(m.r==='l'?'Lyla: ':'Utente: ')+(m.a?'['+m.a+'] ':'')+m.t).join('\n')}`,{json:false});
+  st.riassunto=r.trim().slice(0,1400);st.msgs=st.msgs.slice(24);save()}catch(e){}}
+
+// ---------- controlli ----------
 const inp=$('inp');
-$('form').addEventListener('submit',e=>{e.preventDefault();const v=inp.value;inp.value='';inp.style.height='';send(v)});
+$('form').addEventListener('submit',e=>{e.preventDefault();if(busy){notice('Aspetta che Lyla finisca di rispondere.',3000);return}const v=inp.value;inp.value='';inp.style.height='';send(v)});
 inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();$('form').requestSubmit()}});
-inp.addEventListener('input',()=>{inp.style.height='48px';inp.style.height=Math.min(140,inp.scrollHeight+2)+'px'});
+inp.addEventListener('input',()=>{inp.style.height='48px';inp.style.height=Math.min(140,inp.scrollHeight+2)+'px';try{localStorage.setItem('lyla_draft',inp.value)}catch(e){}});
+inp.form.addEventListener('submit',()=>{try{localStorage.removeItem('lyla_draft')}catch(e){}});
 const sheet=$('sheet');let armed=false;
 const li=(ul,arr,empty)=>{ul.textContent='';if(!arr.length){const l=document.createElement('li');l.className='empty';l.textContent=empty;ul.append(l)}arr.forEach(x=>{const l=document.createElement('li');l.textContent=x;ul.append(l)})};
-const openSheet=()=>{$('keyIn').value=cfg.key;$('modelIn').value=cfg.model;$('modelInfo').textContent=cfg.auto?'Modello in uso: '+(cfg.model||cfg.auto):'';li($('traits'),st.tratti,'Ancora niente: parlale e lo scoprirai.');li($('mems'),st.ricordi,'Per ora quasi nulla.');$('phase').textContent='Legame '+st.legame+'/100 · '+phase();$('nameIn').value=st.nome;armed=false;$('resetBtn').textContent='Ricomincia da capo';sheet.classList.add('open')};
+const openSheet=()=>{$('keyIn').value=cfg.key;$('modelIn').value=cfg.model;$('modelInfo').textContent=(cfg.model||cfg.auto)?'Modello in uso: '+(cfg.model||cfg.auto):'';
+ li($('traits'),st.tratti,'Ancora niente: parlale e lo scoprirai.');li($('mems'),st.ricordi,'Per ora quasi nulla.');$('phase').textContent='Legame '+st.legame+'/100 · '+phase();$('nameIn').value=st.nome;
+ $('vrmInfo').textContent=window.L3D&&L3D.custom?'Stai usando il tuo modello 3D.':'';armed=false;$('resetBtn').textContent='Ricomincia da capo';sheet.classList.add('open')};
 $('menuBtn').onclick=openSheet;
-$('closeBtn').onclick=()=>{st.nome=$('nameIn').value.trim().slice(0,30);save();const k=$('keyIn').value.trim(),mo=$('modelIn').value.trim();if(k!==cfg.key)cfg.auto='';if(mo!==cfg.model)cfg.auto='';cfg.key=k;cfg.model=mo;saveCfg();sheet.classList.remove('open')};
+$('closeBtn').onclick=()=>{st.nome=$('nameIn').value.trim().slice(0,30);save();const k=$('keyIn').value.trim(),mo=$('modelIn').value.trim();
+ if(k!==cfg.key||mo!==cfg.model){cfg.auto='';cfg.ti=0}cfg.key=k;cfg.model=mo;saveCfg();sheet.classList.remove('open');setTimeout(initiative,300)};
 sheet.addEventListener('click',e=>{if(e.target===sheet)$('closeBtn').onclick()});
-$('resetBtn').onclick=()=>{if(!armed){armed=true;$('resetBtn').textContent='Sicuro? Tocca di nuovo';return}st=JSON.parse(JSON.stringify(START));save();render();sheet.classList.remove('open')};
-$('voiceBtn').onclick=()=>{voice=!voice;$('voiceBtn').setAttribute('aria-pressed',voice);if(!voice&&tts){try{tts.stop()}catch(e){}}};
+$('resetBtn').onclick=()=>{if(!armed){armed=true;$('resetBtn').textContent='Sicuro? Tocca di nuovo';return}st=fresh();save();render();sheet.classList.remove('open')};
+$('voiceBtn').onclick=()=>{voice=!voice;$('voiceBtn').setAttribute('aria-pressed',voice);if(!voice)try{speechSynthesis.cancel()}catch(e){}};
+$('voiceBtn').hidden=!('speechSynthesis' in window);
+$('vrmIn').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;if(!window.L3D){$('vrmInfo').textContent='Il 3D non è ancora pronto, riprova tra qualche secondo.';return}
+ $('vrmInfo').textContent='Carico il modello…';try{await L3D.loadFile(f);$('vrmInfo').textContent='Fatto! Lyla ha il suo nuovo aspetto.'}catch(err){$('vrmInfo').textContent='Non riesco a leggere questo file: serve un modello .vrm.'}};
+$('vrmReset').onclick=()=>{if(window.L3D)L3D.reset();$('vrmInfo').textContent='Torna la Lyla base.'};
 
 // ---------- avvio ----------
-try{const s=localStorage.getItem('lyla');if(s)st=Object.assign(JSON.parse(JSON.stringify(START)),JSON.parse(s))}catch(e){}
+try{const s=localStorage.getItem('lyla');if(s)st=Object.assign(fresh(),JSON.parse(s))}catch(e){}
+try{const d=localStorage.getItem('lyla_draft');if(d)inp.value=d}catch(e){}
 render();
-$('voiceBtn').hidden=!('speechSynthesis' in window);
-if(!cfg.key)setTimeout(openSheet,600);
-async function initiative(){if(busy||!cfg.key||document.hidden)return;const last=st.msgs[st.msgs.length-1];
- const ore=Math.round((Date.now()-(last&&last.ts||Date.now()))/36e5);if(ore<3||(last.r==='l'&&last.init))return;
- busy=true;const ty=document.createElement('div');ty.className='typing';ty.textContent='Lyla ti cerca…';log.append(ty);log.scrollTop=log.scrollHeight;
- try{const r=await sample(prompt(null,ore),{json:true});ty.remove();const j=parse(r.text||'');
-  const m={r:'l',a:String(j.azione||'').trim(),t:String(j.battuta||'').trim(),e:EMO[j.emozione]?j.emozione:'neutra',ts:Date.now(),init:1};
-  if(m.t||m.a){if(j.umore)st.umore=String(j.umore).slice(0,40);st.msgs.push(m);anim.emo=m.e;hud();save();await bubble(m,true)}}
- catch(e){ty.remove()}busy=false}
-setTimeout(initiative,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(initiative,1200)});
+if(!cfg.key)setTimeout(openSheet,600);else setTimeout(initiative,1200);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(initiative,800)});
+addEventListener('online',()=>setTimeout(initiative,800));
 try{navigator.storage&&navigator.storage.persist()}catch(e){}
+setTimeout(()=>{const e=$('load3d');if(e)e.textContent='Il 3D non si è caricato: controlla la connessione e riapri l\'app.'},20000);
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
+</script>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/","@pixiv/three-vrm":"https://cdn.jsdelivr.net/npm/@pixiv/three-vrm@3.6.1/lib/three-vrm.module.min.js"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+const S=document.getElementById('stage'),loadEl=document.getElementById('load3d'),anim=window.anim;
+// [sopracciglia y, rotazione sopracciglia, sorriso, rossore, inclinazione testa, bocca aperta, palpebre (0 aperte)]
+const EMO={neutra:[0,0,.002,0,0,0,0],felice:[.002,0,.009,.12,.05,0,.08],divertita:[.003,0,.011,.1,.09,.12,.2],imbarazzata:[.003,.18,.004,.7,-.1,0,.22],triste:[.001,.3,-.006,0,-.06,0,.25],sorpresa:[.008,0,0,.1,0,.5,-.15],pensierosa:[.002,-.12,.001,0,.12,0,.12],irritata:[-.004,-.28,-.004,0,0,0,.2],maliziosa:[.001,-.1,.008,.25,.1,0,.25],tenera:[.002,.12,.006,.35,.08,0,.15]};
+const XP={felice:{happy:.6},divertita:{happy:1},imbarazzata:{happy:.3,relaxed:.3},triste:{sad:.7},sorpresa:{surprised:.8},pensierosa:{relaxed:.2},irritata:{angry:.6},maliziosa:{happy:.35,relaxed:.4},tenera:{relaxed:.7}};
+
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.05;
+S.prepend(renderer.domElement);
+const scene=new THREE.Scene(),cam=new THREE.PerspectiveCamera(30,1,.05,30);
+const M=(c,r=.6,o={})=>new THREE.MeshStandardMaterial({color:c,roughness:r,...o});
+const mesh=(g,m,p,s)=>{const x=new THREE.Mesh(g,m);if(p)x.position.set(...p);if(s)x.scale.set(...s);return x};
+scene.add(new THREE.HemisphereLight(0xfff1e2,0x2a3a38,.9));
+const key=new THREE.DirectionalLight(0xffe2c8,1.6);key.position.set(1.2,2.4,2);scene.add(key);
+const fill=new THREE.DirectionalLight(0xffd9c9,.5);fill.position.set(-1.5,1.6,1.5);scene.add(fill);
+const rim=new THREE.DirectionalLight(0xa8d8ff,.8);rim.position.set(-1.2,2,-1.6);scene.add(rim);
+const lamp=new THREE.PointLight(0xffc68f,1.5,4,1.5);lamp.position.set(-.55,1.95,-.6);scene.add(lamp);
+// pianerottolo
+scene.add(mesh(new THREE.PlaneGeometry(8,5),M(0x23403b,.95),[0,1.5,-1.3]));
+const door=new THREE.Group();door.position.set(.62,1.05,-1.26);scene.add(door);
+const wood=M(0x5b3b28,.65);
+door.add(mesh(new THREE.BoxGeometry(.9,2.1,.04),wood));
+door.add(mesh(new THREE.BoxGeometry(1,2.2,.02),M(0xd9d2c4,.8),[0,.03,-.02]));
+[[0,.45],[0,-.45]].forEach(([x,y])=>door.add(mesh(new THREE.BoxGeometry(.66,.7,.012),wood,[x,y,.026])));
+door.add(mesh(new THREE.SphereGeometry(.03,16,12),M(0xc9a66b,.3,{metalness:.8}),[-.33,-.02,.04]));
+door.add(mesh(new THREE.BoxGeometry(.1,.06,.01),M(0xc9a66b,.3,{metalness:.8}),[0,.88,.03]));
+scene.add(mesh(new THREE.SphereGeometry(.09,24,16),M(0xfff0d8,.4,{emissive:0xffc68f,emissiveIntensity:1.4}),[-.55,1.95,-1.2]));
+
+// ---------- Lyla base (procedurale) ----------
+const base=new THREE.Group();scene.add(base);
+const skin=new THREE.MeshPhysicalMaterial({color:0xe7b593,roughness:.55,sheen:.4,sheenColor:new THREE.Color(0xff9a8a),sheenRoughness:.6});
+const hairM=new THREE.MeshPhysicalMaterial({color:0x2a1912,roughness:.42,sheen:.6,sheenColor:new THREE.Color(0x8a5a3c),side:THREE.DoubleSide});
+const knit=M(0x7a3b4d,.9),dark=M(0x1a0f0b,.6);
+const body=new THREE.Group();base.add(body);
+const torso=mesh(new THREE.CapsuleGeometry(.135,.26,10,32),knit,[0,1.2,0],[1.25,1,.7]);body.add(torso);
+body.add(mesh(new THREE.SphereGeometry(.1,24,16),knit,[-.13,1.36,0],[1,.7,.85]));body.add(mesh(new THREE.SphereGeometry(.1,24,16),knit,[.13,1.36,0],[1,.7,.85]));
+const collar=mesh(new THREE.TorusGeometry(.05,.013,12,32),knit,[0,1.448,0]);collar.rotation.x=Math.PI/2;body.add(collar);
+[-1,1].forEach(s=>{const a=mesh(new THREE.CapsuleGeometry(.046,.3,8,16),knit,[s*.215,1.17,0]);a.rotation.z=s*.12;body.add(a)});
+body.add(mesh(new THREE.CylinderGeometry(.036,.044,.13,24),skin,[0,1.49,0]));
+const head=new THREE.Group();head.position.set(0,1.62,0);body.add(head);
+// cranio con mascella e zigomi modellati
+const hg=new THREE.SphereGeometry(.1,72,56),pp=hg.attributes.position,v=new THREE.Vector3();
+for(let i=0;i<pp.count;i++){v.fromBufferAttribute(pp,i);const y=v.y/.1;
+ if(y<0){const k=Math.pow(-y,1.6);v.x*=1-.3*k;v.z*=1-.12*k;v.z+=.012*k*(v.z>0?1:0)}
+ if(y>-.35&&y<.05&&v.z>.03)v.x*=1+.05*(1-Math.abs(y+.15)/.2);
+ if(v.z>.06&&Math.abs(v.x)<.04&&y>-.1&&y<.15)v.z-=.004*(1-Math.abs(v.x)/.04);
+ pp.setXYZ(i,v.x,v.y,v.z)}
+hg.computeVertexNormals();head.add(mesh(hg,skin,[0,0,0],[.9,1.12,.98]));
+// occhi con palpebre e ciglia
+const eyes=[],lids=[],irises=[];
+[-1,1].forEach(s=>{const e=new THREE.Group();e.position.set(s*.033,.012,.081);head.add(e);eyes.push(e);
+ const ball=new THREE.Group();e.add(ball);irises.push(ball);
+ ball.add(mesh(new THREE.SphereGeometry(.0125,24,18),M(0xf6f1ec,.25)));
+ ball.add(mesh(new THREE.SphereGeometry(.0068,24,18),new THREE.MeshPhysicalMaterial({color:0x5a321c,roughness:.2,clearcoat:1}),[0,0,.0083],[1,1,.45]));
+ ball.add(mesh(new THREE.SphereGeometry(.0034,12,10),M(0x0b0605,.2),[0,0,.0106],[1,1,.4]));
+ ball.add(mesh(new THREE.SphereGeometry(.0013,8,6),M(0xffffff,.1,{emissive:0xffffff}),[.0028,.0028,.0118]));
+ const lid=new THREE.Group();e.add(lid);lids.push(lid);
+ lid.add(mesh(new THREE.SphereGeometry(.0136,24,12,0,Math.PI*2,0,Math.PI/2),skin));
+ const lash=mesh(new THREE.TorusGeometry(.0138,.0011,6,24,Math.PI),dark);lash.rotation.x=Math.PI/2;lash.scale.set(1.05,1,1.05);lid.add(lash);
+ const low=mesh(new THREE.SphereGeometry(.0134,24,12,0,Math.PI*2,Math.PI*.62,Math.PI*.38),skin);e.add(low)});
+const brows=[-1,1].map(s=>{const c=new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.016,-.002,0),new THREE.Vector3(0,.004,.002),new THREE.Vector3(.016,-.003,-.002));
+ const b=mesh(new THREE.TubeGeometry(c,12,.0022,6),hairM,[s*.034,.038,.086]);if(s>0)b.scale.x=-1;head.add(b);return b});
+// naso
+const bridge=mesh(new THREE.CapsuleGeometry(.0055,.03,4,10),skin,[0,.002,.094]);bridge.rotation.x=-.28;head.add(bridge);
+head.add(mesh(new THREE.SphereGeometry(.0105,20,14),skin,[0,-.015,.1],[1,.85,.95]));
+[-1,1].forEach(s=>head.add(mesh(new THREE.SphereGeometry(.006,12,10),skin,[s*.0085,-.018,.095])));
+// bocca
+const lipM=new THREE.MeshPhysicalMaterial({color:0xb35660,roughness:.35,clearcoat:.4});
+const mouth=new THREE.Group();mouth.position.set(0,-.047,.088);head.add(mouth);
+const upper=mesh(new THREE.SphereGeometry(.0105,24,12),lipM,[0,.0035,0],[1.9,.42,.6]);mouth.add(upper);
+const lower=mesh(new THREE.SphereGeometry(.0105,24,12),lipM,[0,-.004,-.001],[1.6,.55,.62]);mouth.add(lower);
+const inner=mesh(new THREE.SphereGeometry(.011,20,12),M(0x3a1216,.8),[0,0,-.002],[1.5,.05,.4]);mouth.add(inner);
+const corners=[-1,1].map(s=>{const c=mesh(new THREE.SphereGeometry(.0024,10,8),M(0x9a4a50,.5),[s*.019,0,-.002]);mouth.add(c);return c});
+head.add(mesh(new THREE.SphereGeometry(.03,20,14),skin,[0,-.083,.05],[1.1,.7,.8]));
+const blush=[-1,1].map(s=>{const b=mesh(new THREE.CircleGeometry(.017,24),new THREE.MeshBasicMaterial({color:0xff7f86,transparent:true,opacity:0,depthWrite:false}),[s*.05,-.02,.081]);b.rotation.y=s*.5;head.add(b);return b});
+// caschetto con ciocche
+const PI=Math.PI;
+head.add(mesh(new THREE.SphereGeometry(.108,56,32,0,2*PI,0,1.3),hairM,[0,.007,-.004],[.97,1.1,1.04]));
+head.add(mesh(new THREE.SphereGeometry(.113,64,40,PI/2+.6,2*PI-1.2,.2,1.95),hairM,[0,.002,-.006],[1,1.12,1.04]));
+head.add(mesh(new THREE.SphereGeometry(.112,48,20,PI/2-.85,1.7,.22,.84),hairM,[0,.005,.002],[.98,1.1,1.05]));
+const strand=new THREE.ConeGeometry(.007,.03,6);
+for(let i=0;i<34;i++){const a=PI/2+.62+(2*PI-1.24)*i/33,r=.112;const st=mesh(strand,hairM,[-Math.cos(a)*r*1.0,-.078+Math.sin(i*2.3)*.003,Math.sin(a)*r*1.04]);st.rotation.x=PI;st.scale.set(1.4,1+.4*Math.sin(i*1.7),.8);head.add(st)}
+for(let i=0;i<14;i++){const a=PI/2-.8+1.6*i/13,r=.113;const st=mesh(strand,hairM,[-Math.cos(a)*r*.99,.045+Math.sin(i*1.9)*.003,Math.sin(a)*r*1.05]);st.rotation.x=PI+.25;st.scale.set(1.2,.8,.6);head.add(st)}
+[-1,1].forEach(s=>head.add(mesh(new THREE.SphereGeometry(.03,16,12),hairM,[s*.085,-.055,.03],[.5,1.3,.9])));
+let lastC=99;
+const setSmile=c=>{corners.forEach((k,i)=>k.position.y=c*1.2);upper.scale.x=1.9+c*12;lower.position.y=-.004-Math.max(0,-c)*.3;lastC=c};
+
+// ---------- modello VRM caricato ----------
+let vrm=null,VRM=null;window.L3D={custom:false};
+const clock=new THREE.Clock(),lookT=new THREE.Object3D();scene.add(lookT);
+async function libs(){if(!VRM){const[{GLTFLoader},v]=await Promise.all([import('three/addons/loaders/GLTFLoader.js'),import('@pixiv/three-vrm')]);VRM={GLTFLoader,...v}}return VRM}
+async function useVRM(buf){const L=await libs();const loader=new L.GLTFLoader();loader.register(p=>new L.VRMLoaderPlugin(p));
+ const gltf=await loader.parseAsync(buf,'');const nv=gltf.userData.vrm;if(!nv)throw new Error('not vrm');
+ try{L.VRMUtils.removeUnnecessaryVertices(gltf.scene);(L.VRMUtils.combineSkeletons||L.VRMUtils.removeUnnecessaryJoints)(gltf.scene)}catch(e){}
+ L.VRMUtils.rotateVRM0(nv);nv.scene.traverse(o=>{o.frustumCulled=false});
+ if(vrm){scene.remove(vrm.scene);L.VRMUtils.deepDispose(vrm.scene)}
+ vrm=nv;scene.add(vrm.scene);base.visible=false;if(vrm.lookAt)vrm.lookAt.target=lookT;
+ const bone=n=>vrm.humanoid.getNormalizedBoneNode(n);
+ const la=bone('leftUpperArm'),ra=bone('rightUpperArm');if(la)la.rotation.z=-1.2;if(ra)ra.rotation.z=1.2;
+ const lf=bone('leftLowerArm'),rf=bone('rightLowerArm');if(lf)lf.rotation.z=-.15;if(rf)rf.rotation.z=.15;
+ vrm.update(0);size();window.L3D.custom=true}
+// salvataggio del modello sul telefono (IndexedDB)
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('lyla3d',1);r.onupgradeneeded=()=>r.result.createObjectStore('m');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const put=async b=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('m','readwrite');b?t.objectStore('m').put(b,'vrm'):t.objectStore('m').delete('vrm');t.oncomplete=res;t.onerror=()=>rej(t.error)})};
+const get=async()=>{const d=await idb();return new Promise((res,rej)=>{const r=d.transaction('m').objectStore('m').get('vrm');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})};
+window.L3D.loadFile=async f=>{const buf=await f.arrayBuffer();await useVRM(buf);try{await put(new Blob([buf]))}catch(e){}};
+window.L3D.reset=()=>{if(vrm){scene.remove(vrm.scene);vrm=null}base.visible=true;window.L3D.custom=false;put(null).catch(()=>{});size()};
+
+// ---------- inquadratura e animazione ----------
+const focus=new THREE.Vector3(0,1.6,0);
+function size(){const w=S.clientWidth,h=S.clientHeight;if(!w||!h)return;renderer.setSize(w,h,false);cam.aspect=w/h;const narrow=w/h<.9;cam.fov=narrow?36:30;
+ if(vrm){const hb=vrm.humanoid.getNormalizedBoneNode('head');if(hb){vrm.scene.updateMatrixWorld(true);hb.getWorldPosition(focus)}}else focus.set(0,1.6,0);
+ const d=narrow?1.25:1.05;cam.position.set(0,focus.y-.04,d);cam.lookAt(0,focus.y-.1,0);cam.updateProjectionMatrix()}
+const ro=new ResizeObserver(size);ro.observe(S);size();
+S.addEventListener('pointermove',e=>{const r=S.getBoundingClientRect();anim.look=[(e.clientX-r.left)/r.width-.5,(e.clientY-r.top)/r.height-.5]});
+S.addEventListener('pointerleave',()=>anim.look=[0,0]);
+const P={by:0,br:0,sm:.002,bl:0,ti:0,op:0,lid:0},X={};let blinkAt=2,blink=0,sacc=[0,0],saccAt=1;
+const lerp=(a,b,k)=>a+(b-a)*k;
+renderer.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime,T=EMO[anim.emo]||EMO.neutra,k=.08;
+ P.by=lerp(P.by,T[0],k);P.br=lerp(P.br,T[1],k);P.sm=lerp(P.sm,T[2],k);P.bl=lerp(P.bl,T[3],k);P.ti=lerp(P.ti,T[4],k);P.lid=lerp(P.lid,T[6],k);
+ const talk=anim.talk?(.25+.75*Math.abs(Math.sin(t*13)*Math.sin(t*5.3))):0;P.op=lerp(P.op,Math.max(T[5],talk),.35);
+ if(t>blinkAt){blink=Math.min(1,(t-blinkAt)/.07);if(t>blinkAt+.16){blinkAt=t+2+Math.random()*4;blink=0}else if(t>blinkAt+.08)blink=1-(t-blinkAt-.08)/.08}
+ if(t>saccAt){sacc=[(Math.random()-.5)*.25,(Math.random()-.5)*.12];saccAt=t+.6+Math.random()*2}
+ const yaw=anim.look[0]*.5+Math.sin(t*.4)*.06+(anim.talk?Math.sin(t*2.1)*.03:0),pitch=anim.look[1]*.3+Math.sin(t*.6)*.025+(anim.talk?Math.sin(t*3.3)*.015:0);
+ if(!vrm){torso.scale.y=1+Math.sin(t*1.7)*.012;
+  head.rotation.y=lerp(head.rotation.y,yaw,.05);head.rotation.x=lerp(head.rotation.x,pitch,.05);head.rotation.z=lerp(head.rotation.z,P.ti+Math.sin(t*.5)*.02,.05);
+  brows.forEach((b,i)=>{b.position.y=.038+P.by;b.rotation.z=(i?-1:1)*P.br});
+  blush.forEach(b=>b.material.opacity=P.bl*.55);
+  const close=Math.max(P.lid,0)+(1-Math.max(P.lid,0))*blink;lids.forEach(l=>l.rotation.x=lerp(-.55-Math.max(0,-P.lid),1.5,close));
+  irises.forEach(b=>{b.rotation.y=lerp(b.rotation.y,anim.look[0]*.4+sacc[0],.2);b.rotation.x=lerp(b.rotation.x,anim.look[1]*.3+sacc[1],.2)});
+  if(Math.abs(P.sm-lastC)>.0003)setSmile(P.sm);
+  inner.scale.y=.05+P.op*.95;lower.position.y=-.004-P.op*.009;mouth.scale.y=1+P.op*.15}
+ else{const em=vrm.expressionManager,want=Object.assign({happy:0,sad:0,angry:0,relaxed:0,surprised:0},XP[anim.emo]||{});
+  for(const n in want){X[n]=lerp(X[n]||0,want[n],.08);em&&em.setValue(n,X[n])}
+  if(em){em.setValue('aa',P.op*.8);em.setValue('blink',blink)}
+  lookT.position.set(anim.look[0]*1.5+sacc[0]*.3,focus.y-anim.look[1]*.8,1.5);
+  const hb=vrm.humanoid.getNormalizedBoneNode('head'),sp=vrm.humanoid.getNormalizedBoneNode('chest')||vrm.humanoid.getNormalizedBoneNode('spine');
+  if(hb){hb.rotation.y=lerp(hb.rotation.y,yaw*.6,.05);hb.rotation.x=lerp(hb.rotation.x,pitch*.5,.05);hb.rotation.z=lerp(hb.rotation.z,P.ti+Math.sin(t*.5)*.02,.05)}
+  if(sp)sp.rotation.x=Math.sin(t*1.7)*.015;vrm.update(dt)}
+ renderer.render(scene,cam)});
+setSmile(.002);
+loadEl.remove();
+get().then(async b=>{if(b){try{await useVRM(await b.arrayBuffer())}catch(e){}}}).catch(()=>{});
 </script>
 </body>
 </html>
