@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Lyla</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#1b2c29">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Young+Serif&family=Instrument+Sans:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* VOICE: intimo, serale, quotidiano — una chiacchierata sul pianerottolo
+   IDEA: il pianerottolo di un palazzo di sera, la luce calda dell'applique
+   PICTURE: Lyla in 3D, a mezzo busto, davanti alla sua porta
+   COLOUR and TYPE: parete verde bottiglia, luce pesca, accento corallo; Young Serif + Instrument Sans
+   LAYOUT: scena in alto (a sinistra su schermi larghi), chat sotto, barra di scrittura fissa */
+:root{color-scheme:light dark;--bg:light-dark(#e6eee8,#121d1b);--wall:light-dark(#cfdcd3,#1b2c29);--ink:light-dark(#13201e,#eef3ef);--soft:light-dark(#4d5f5a,#a9bab4);--card:light-dark(#ffffff,#1a2826);--me:light-dark(#13201e,#eef3ef);--meink:light-dark(#ffffff,#13201e);--acc:#ff6f61;--line:light-dark(#c4d2ca,#2a3d39)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Instrument Sans",system-ui,sans-serif;overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.app{height:100dvh;display:grid;grid-template-rows:minmax(240px,44dvh) minmax(0,1fr) auto;padding-bottom:env(safe-area-inset-bottom)}
+.stage{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 22% 8%,#ffd6b0 0,rgba(255,214,176,.35) 22%,transparent 55%),linear-gradient(180deg,var(--wall),var(--bg))}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+.hud{position:absolute;left:0;right:0;top:0;display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:max(14px,env(safe-area-inset-top)) 16px 0}
+.who h1{font:400 30px/1.05 "Young Serif",Georgia,serif;margin:0}
+.who p{margin:4px 0 0;font-size:14px;color:var(--soft)}
+.bond{margin-top:8px;width:150px;height:6px;border-radius:9px;background:color-mix(in srgb,var(--ink) 14%,transparent);overflow:hidden}
+.bond i{display:block;height:100%;width:10%;background:var(--acc);transition:width .8s}
+.ibtn{min-width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:color-mix(in srgb,var(--card) 80%,transparent);backdrop-filter:blur(6px);padding:0 14px;cursor:pointer;font-size:14px}
+.ibtn[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.tools{display:flex;gap:8px}
+.notice{position:absolute;left:16px;right:16px;bottom:12px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14px;display:none}
+</style>
+<div class="app">
+<section class="stage" id="stage">
+  <div class="hud">
+    <div class="who"><h1>Lyla</h1><p id="mood">sul pianerottolo · curiosa</p><div class="bond" title="Legame"><i id="bondbar"></i></div></div>
+    <div class="tools"><button class="ibtn" id="voiceBtn" aria-pressed="false" hidden>Voce</button><button class="ibtn" id="menuBtn" aria-label="Diario">Diario</button></div>
+  </div>
+  <div class="notice" id="notice"></div>
+</section>
+
+<style>
+.log{overflow-y:auto;padding:18px max(4vw,14px) 10px;display:flex;flex-direction:column;gap:12px;scroll-behavior:smooth}
+.msg{max-width:min(560px,88%);padding:10px 14px;border-radius:18px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.l{align-self:flex-start;background:var(--card);border:1px solid var(--line);border-bottom-left-radius:6px}
+.msg.u{align-self:flex-end;background:var(--me);color:var(--meink);border-bottom-right-radius:6px}
+.msg .a{display:block;font-style:italic;color:var(--soft);font-size:15px;margin-bottom:4px}
+.msg.u .a{color:inherit;opacity:.75}
+.typing{align-self:flex-start;color:var(--soft);font-size:14px;font-style:italic;padding:0 6px}
+.bar{display:flex;gap:8px;padding:10px max(4vw,14px) 12px;border-top:1px solid var(--line);background:var(--bg)}
+.bar textarea{flex:1;resize:none;height:48px;max-height:140px;border-radius:24px;border:1px solid var(--line);background:var(--card);padding:12px 16px;font-size:16px;line-height:1.4}
+.bar textarea:focus,.ibtn:focus-visible,.send:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.send{width:48px;height:48px;border-radius:24px;border:0;background:var(--acc);color:#fff;font-size:20px;cursor:pointer;flex:none}
+.send:disabled{opacity:.45;cursor:default}
+.hint{font-size:13px;color:var(--soft);text-align:center;padding:0 14px 2px}
+@media(min-width:900px){.app{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr) auto}.stage{grid-row:1/3}.log{grid-column:2}.foot{grid-column:2}}
+</style>
+<main class="log" id="log" aria-live="polite"></main>
+<div class="foot">
+  <form class="bar" id="form"><textarea id="inp" rows="1" placeholder="Scrivi a Lyla…  (*azioni tra asterischi*)" aria-label="Messaggio"></textarea><button class="send" id="send" aria-label="Invia">➤</button></form>
+  <div class="hint">((testo tra doppie parentesi)) per parlare fuori dal gioco</div>
+</div>
+</div>
+
+<style>
+.sheet{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:5}
+.sheet.open{display:flex}
+.panel{background:var(--bg);width:min(560px,100%);max-height:85dvh;overflow-y:auto;border-radius:22px 22px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom))}
+.panel h2{font:400 26px/1.1 "Young Serif",Georgia,serif;margin:0 0 6px}
+.panel h3{font-size:15px;margin:20px 0 6px}
+.panel ul{margin:0;padding-left:18px}.panel li{margin:3px 0}
+.panel .empty{color:var(--soft);font-size:15px}
+.panel label{display:block;font-size:14px;color:var(--soft);margin-top:18px}
+.panel input{width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--card);padding:0 12px;font-size:16px;margin-top:4px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:22px}
+.danger{border-color:var(--acc);color:var(--acc)}
+</style>
+<div class="sheet" id="sheet"><div class="panel" role="dialog" aria-modal="true" aria-labelledby="dt">
+  <h2 id="dt">Diario</h2>
+  <div class="empty" id="phase"></div>
+  <h3>Cosa hai scoperto di Lyla</h3><ul id="traits"></ul>
+  <h3>Cosa Lyla sa di te</h3><ul id="mems"></ul>
+  <label for="nameIn">Il tuo nome (come ti chiama Lyla)</label><input id="nameIn" autocomplete="given-name">
+  <h3>Collegamento a Gemini</h3>
+  <div class="empty">Crea una chiave gratuita su aistudio.google.com/apikey e incollala qui. Resta salvata solo su questo telefono.</div>
+  <label for="keyIn">Chiave API</label><input id="keyIn" type="password" autocomplete="off" spellcheck="false">
+  <label for="modelIn">Modello (lascia vuoto per sceglierlo in automatico)</label><input id="modelIn" autocomplete="off" spellcheck="false" placeholder="automatico">
+  <div class="empty" id="modelInfo"></div>
+  <div class="row"><button class="ibtn" id="closeBtn">Chiudi</button><button class="ibtn danger" id="resetBtn">Ricomincia da capo</button></div>
+</div></div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.149.0/build/three.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const EMO={neutra:[.002,0,0,0,0,0],felice:[.009,.002,0,.15,.05,0],divertita:[.011,.003,0,.12,.09,.15],imbarazzata:[.004,.003,.18,.65,-.1,0],triste:[-.006,.001,.3,0,-.06,0],sorpresa:[0,.009,0,.1,0,.55],pensierosa:[.001,.002,-.12,0,.12,0],irritata:[-.004,-.004,-.28,0,0,0],maliziosa:[.008,.001,-.1,.25,.1,0],tenera:[.006,.002,.12,.35,.08,0]};
+// ---------- 3D ----------
+const S=$('stage');let R=null,anim={emo:'neutra',talk:0,look:[0,0]};
+const P={curve:.002,brow:0,browR:0,blush:0,tilt:0,open:0};
+try{
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputEncoding=THREE.sRGBEncoding;
+S.prepend(renderer.domElement);
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(30,1,.05,30);
+const M=(c,r=.6,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:r},o));
+const mesh=(g,m,p,s)=>{const x=new THREE.Mesh(g,m);if(p)x.position.set(...p);if(s)x.scale.set(...s);return x};
+const skin=M(0xe9b995,.55),hair=M(0x2a1912,.45,{side:THREE.DoubleSide}),sweat=M(0x7a3b4d,.85),wood=M(0x5b3b28,.7);
+scene.add(new THREE.HemisphereLight(0xfff1e2,0x2a3a38,.75));
+const key=new THREE.DirectionalLight(0xffe0c2,1.15);key.position.set(1.2,2.4,2);scene.add(key);
+const rim=new THREE.DirectionalLight(0x9fd3ff,.55);rim.position.set(-1.5,2,-1.5);scene.add(rim);
+const lamp=new THREE.PointLight(0xffc68f,1.2,4);lamp.position.set(-.55,1.95,-.6);scene.add(lamp);
+// pianerottolo: parete, porta, applique
+scene.add(mesh(new THREE.PlaneGeometry(8,5),M(0x23403b,.95),[0,1.5,-1.3]));
+const door=new THREE.Group();door.position.set(.62,1.05,-1.26);scene.add(door);
+door.add(mesh(new THREE.BoxGeometry(.9,2.1,.04),wood));
+door.add(mesh(new THREE.BoxGeometry(1,2.2,.02),M(0xd9d2c4,.8),[0,.03,-.02]));
+door.add(mesh(new THREE.SphereGeometry(.03,16,12),M(0xc9a66b,.3,{metalness:.8}),[-.33,-.02,.04]));
+door.add(mesh(new THREE.BoxGeometry(.1,.06,.01),M(0xc9a66b,.3,{metalness:.8}),[0,.55,.03]));
+scene.add(mesh(new THREE.SphereGeometry(.09,24,16),M(0xfff0d8,.4,{emissive:0xffc68f,emissiveIntensity:1.4}),[-.55,1.95,-1.2]));
+// corpo
+const body=new THREE.Group();scene.add(body);
+const torso=mesh(new THREE.CapsuleGeometry(.14,.26,8,28),sweat,[0,1.2,0],[1.18,1,.72]);body.add(torso);
+const collar=mesh(new THREE.TorusGeometry(.048,.014,10,28),sweat,[0,1.455,0]);collar.rotation.x=Math.PI/2;body.add(collar);
+[-1,1].forEach(s=>{const a=mesh(new THREE.CapsuleGeometry(.047,.3,6,16),sweat,[s*.2,1.19,0]);a.rotation.z=s*.13;body.add(a)});
+body.add(mesh(new THREE.CylinderGeometry(.038,.045,.12,20),skin,[0,1.49,0]));
+// testa
+const head=new THREE.Group();head.position.set(0,1.62,0);body.add(head);
+head.add(mesh(new THREE.SphereGeometry(.1,48,32),skin,[0,0,0],[.9,1.1,.98]));
+head.add(mesh(new THREE.SphereGeometry(.07,32,24),skin,[0,-.052,.016],[.95,.85,1]));
+const eyes=[];
+[-1,1].forEach(s=>{const e=new THREE.Group();e.position.set(s*.034,.012,.079);head.add(e);eyes.push(e);
+ e.add(mesh(new THREE.SphereGeometry(.0135,20,14),M(0xf7f3ee,.3),0,[1,1,.6]));
+ e.add(mesh(new THREE.SphereGeometry(.0082,20,14),M(0x5a321c,.25),[0,0,.0075],[1,1,.5]));
+ e.add(mesh(new THREE.SphereGeometry(.0043,12,10),M(0x0d0806,.2),[0,0,.0108],[1,1,.4]));
+ e.add(mesh(new THREE.SphereGeometry(.0018,8,6),M(0xffffff,.1,{emissive:0xffffff}),[.003,.003,.012]))});
+const brows=[-1,1].map(s=>{const b=mesh(new THREE.BoxGeometry(.03,.0045,.006),hair,[s*.035,.04,.088]);head.add(b);return b});
+head.add(mesh(new THREE.SphereGeometry(.011,16,12),skin,[0,-.012,.098],[.8,1,1.1]));
+const blush=[-1,1].map(s=>{const b=mesh(new THREE.CircleGeometry(.017,24),new THREE.MeshBasicMaterial({color:0xff7f86,transparent:true,opacity:0,depthWrite:false}),[s*.052,-.022,.084]);b.rotation.y=s*.55;head.add(b);return b});
+const lipM=M(0xb4535b,.45);let lip=null,lastC=99;
+const mouthIn=mesh(new THREE.SphereGeometry(.012,20,14),M(0x3e1418,.8),[0,-.047,.083],[1.35,.05,.45]);head.add(mouthIn);
+const setLip=c=>{if(lip){head.remove(lip);lip.geometry.dispose()}const cv=new THREE.QuadraticBezierCurve3(new THREE.Vector3(-.021,0,0),new THREE.Vector3(0,-c*2,.006),new THREE.Vector3(.021,0,0));lip=mesh(new THREE.TubeGeometry(cv,20,.0032,8),lipM,[0,-.044+c,.084]);head.add(lip);lastC=c};
+// caschetto
+const PI=Math.PI;
+head.add(mesh(new THREE.SphereGeometry(.108,48,32,0,2*PI,0,1.3),hair,[0,.006,-.004],[.97,1.1,1.04]));
+head.add(mesh(new THREE.SphereGeometry(.113,56,32,PI/2+.62,2*PI-1.24,.2,1.95),hair,[0,.002,-.006],[1,1.12,1.04]));
+head.add(mesh(new THREE.SphereGeometry(.112,40,20,PI/2-.85,1.7,.22,.86),hair,[0,.004,.002],[.98,1.1,1.05]));
+[-1,1].forEach(s=>{const t=mesh(new THREE.SphereGeometry(.03,16,12),hair,[s*.083,-.06,.035],[.55,1.25,.9]);head.add(t)});
+R={renderer,scene,cam,head,body,torso,eyes,brows,blush,mouthIn,setLip,get lastC(){return lastC}};
+const size=()=>{const w=S.clientWidth,h=S.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.fov=w/h<.9?36:30;
+ const d=w/h<.9?1.25:1.05;cam.position.set(0,1.56,d);cam.lookAt(0,1.5,0);cam.updateProjectionMatrix()};
+const ro=new ResizeObserver(size);ro.observe(S);size();
+S.addEventListener('pointermove',e=>{const r=S.getBoundingClientRect();anim.look=[(e.clientX-r.left)/r.width-.5,(e.clientY-r.top)/r.height-.5]});
+S.addEventListener('pointerleave',()=>anim.look=[0,0]);
+let blinkAt=2,clock=new THREE.Clock();
+const lerp=(a,b,k)=>a+(b-a)*k;
+renderer.setAnimationLoop(()=>{const t=clock.getElapsedTime(),k=.07,T=EMO[anim.emo]||EMO.neutra;
+ P.curve=lerp(P.curve,T[0],k);P.brow=lerp(P.brow,T[1],k);P.browR=lerp(P.browR,T[2],k);P.blush=lerp(P.blush,T[3],k);P.tilt=lerp(P.tilt,T[4],k);
+ const talk=anim.talk?(.25+.75*Math.abs(Math.sin(t*13)*Math.sin(t*5.3))):0;P.open=lerp(P.open,Math.max(T[5],talk),.35);
+ torso.scale.y=1+Math.sin(t*1.7)*.012;
+ head.rotation.y=lerp(head.rotation.y,anim.look[0]*.5+Math.sin(t*.4)*.06,.05);
+ head.rotation.x=lerp(head.rotation.x,anim.look[1]*.3+Math.sin(t*.6)*.025,.05);
+ head.rotation.z=lerp(head.rotation.z,P.tilt+Math.sin(t*.5)*.02,.05);
+ brows.forEach((b,i)=>{b.position.y=.04+P.brow;b.rotation.z=(i?-1:1)*P.browR});
+ blush.forEach(b=>b.material.opacity=P.blush*.55);
+ if(t>blinkAt){const p=(t-blinkAt)/.14;const s=p<1?Math.abs(1-2*p)*.9+.1:1;eyes.forEach(e=>e.scale.y=s);if(p>=1)blinkAt=t+2+Math.random()*4}
+ if(Math.abs(P.curve-lastC)>.0004)setLip(P.curve);
+ mouthIn.scale.y=.05+P.open*.9;
+ renderer.render(scene,cam)});
+setLip(.002);
+}catch(e){}
+
+// ---------- stato ----------
+const START={v:1,nome:'',legame:10,umore:'curiosa',tratti:[],ricordi:[],riassunto:'',msgs:[{r:'l',a:'Sul pianerottolo, Lyla armeggia con le chiavi tenendo in equilibrio due buste della spesa. Una mela scivola fuori e rotola fino alla tua porta.',t:'Oh no… scusa! Riesci a fermarla? Ho le mani occupate e la dignità sul pavimento.',e:'imbarazzata'}]};
+let st=JSON.parse(JSON.stringify(START)),docRef=null,busy=false,voice=false,saving=Promise.resolve();
+let cfg={key:'',model:'',auto:''};try{Object.assign(cfg,JSON.parse(localStorage.getItem('lyla_cfg')||'{}'))}catch(e){}
+const saveCfg=()=>{try{localStorage.setItem('lyla_cfg',JSON.stringify(cfg))}catch(e){}};
+const API='https://generativelanguage.googleapis.com/v1beta';
+async function pickModel(){const r=await fetch(API+'/models?pageSize=200',{headers:{'x-goog-api-key':cfg.key}});
+ if(!r.ok)throw{code:r.status===429?'rate_limited':'key'};const j=await r.json();
+ const all=(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace('models/',''));
+ const ver=n=>parseFloat((n.match(/gemini-(\d+(?:\.\d+)?)/)||[])[1]||0);
+ const bad=/(tts|audio|image|live|embed|robotics|computer|thinking|exp|8b)/;
+ const pick=f=>all.filter(n=>/^gemini-.*flash/.test(n)&&!bad.test(n)&&f(n)).sort((a,b)=>ver(b)-ver(a)||a.length-b.length)[0];
+ cfg.auto=pick(n=>!/lite|preview/.test(n))||pick(n=>!/lite/.test(n))||pick(()=>true)||'';saveCfg();if(!cfg.auto)throw{code:'nomodel'}}
+async function sample(input,opts={},retry=true){if(!cfg.key)throw{code:'nokey'};
+ if(!cfg.model&&!cfg.auto)await pickModel();const model=cfg.model||cfg.auto;
+ const text=typeof input==='string'?input:input.map(m=>m.content).join('\n');
+ const r=await fetch(API+'/models/'+encodeURIComponent(model)+':generateContent',{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':cfg.key},
+  body:JSON.stringify({contents:[{role:'user',parts:[{text}]}],generationConfig:{temperature:opts.json?1:.4,...(opts.json?{responseMimeType:'application/json'}:{})}})});
+ if(r.status===404&&retry&&!cfg.model){cfg.auto='';return sample(input,opts,false)}
+ if(r.status===429)throw{code:'rate_limited'};
+ if(!r.ok){let m='';try{m=(await r.json()).error.message}catch(e){}throw{code:r.status===400||r.status===403?'key':'http',message:m}}
+ const j=await r.json();const c=j.candidates&&j.candidates[0];
+ const out=c&&c.content&&c.content.parts?c.content.parts.filter(p=>!p.thought).map(p=>p.text||'').join(''):'';
+ if(!out)throw{code:'blocked'};return{text:out}}
+const tts={speak(t){return new Promise((res,rej)=>{try{const u=new SpeechSynthesisUtterance(t);u.lang='it-IT';
+ const v=speechSynthesis.getVoices().filter(v=>/^it/i.test(v.lang));u.voice=v.find(x=>/female|donna|elsa|alice|isabella/i.test(x.name))||v[0]||null;u.pitch=1.05;
+ u.onend=res;u.onerror=rej;speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){rej(e)}})},stop(){try{speechSynthesis.cancel()}catch(e){}}};
+const PH=[[0,'vicini che si salutano appena'],[20,'conoscenti'],[40,'amici'],[60,'amici stretti'],[80,'molto legati']];
+const phase=()=>PH.filter(p=>st.legame>=p[0]).pop()[1];
+const save=()=>{try{localStorage.setItem('lyla',JSON.stringify(st))}catch(e){}};
+const log=$('log');
+function bubble(m,typewrite){const d=document.createElement('div');d.className='msg '+m.r;
+ if(m.a){const a=document.createElement('span');a.className='a';a.textContent=m.a;d.append(a)}
+ const tx=document.createElement('span');d.append(tx);log.append(d);
+ if(!typewrite||matchMedia('(prefers-reduced-motion:reduce)').matches){tx.textContent=m.t;log.scrollTop=log.scrollHeight;return Promise.resolve()}
+ return new Promise(res=>{let i=0;anim.talk=1;const iv=setInterval(()=>{i+=2;tx.textContent=m.t.slice(0,i);log.scrollTop=log.scrollHeight;if(i>=m.t.length){clearInterval(iv);if(!speaking)anim.talk=0;res()}},28)})}
+function render(){log.textContent='';st.msgs.forEach(m=>bubble(m));hud();const last=[...st.msgs].reverse().find(m=>m.r==='l');anim.emo=last&&last.e||'neutra'}
+function hud(){$('mood').textContent=phase()+' · '+st.umore;$('bondbar').style.width=Math.max(4,st.legame)+'%'}
+function notice(t){const n=$('notice');n.textContent=t;n.style.display=t?'block':'none'}
+
+// ---------- prompt ----------
+function prompt(userText,ore){
+ const ora=new Date(),h=ora.getHours(),giorno=ora.toLocaleDateString('it-IT',{weekday:'long'});
+ const conv=st.msgs.slice(-22).map(m=>(m.r==='l'?'LYLA: '+(m.a?'['+m.a+'] ':''):'UTENTE: ')+m.t).join('\n');
+ return `Interpreti Lyla in un roleplay testuale in italiano con l'utente. Rispondi SOLO con un oggetto JSON valido, nient'altro.
+
+SCHEDA FISSA
+Lyla, 32 anni, donna, umana. Vive da sola nell'appartamento di fronte a quello dell'utente, sullo stesso pianerottolo, in un palazzo di una città italiana. Capelli castano scuro a caschetto, occhi marroni. Mondo realistico e contemporaneo: niente elementi fantastici, soprannaturali o fuori dal mondo.
+
+NUCLEO NASCOSTO (da far emergere poco a poco, mai elencare né spiegare tutto insieme)
+Lavora da casa come traduttrice di romanzi, a volte in ritardo con le consegne. Si è trasferita qui da circa un anno, lasciando una città più grande e una vita che non le somigliava più. Ironica e autoironica in superficie, calda e attenta sotto; riservata sulle cose private finché non si fida. Ha opinioni sue, giornate buone e giornate storte, una vita propria (lavoro, amiche, famiglia, piccole abitudini) che può inventare in modo coerente e poi ricordare.
+
+COME SI EVOLVE
+Il carattere non è fisso: si adatta a come procede la relazione. Gentilezza, ascolto e costanza aumentano fiducia e apertura; maleducazione, insistenza o mancanza di rispetto la fanno chiudere, irritare o mettere paletti. Non è servile né sempre d'accordo; può dire di no, scherzare, punzecchiare, cambiare argomento. Ricorda ciò che l'utente le ha detto e lo riprende con naturalezza. Ciò che è già emerso di lei resta coerente. Un interesse romantico può nascere solo lentamente e se il legame lo giustifica; niente contenuti sessuali espliciti (eventualmente si sfuma la scena).
+
+STILE
+Parlato naturale e vivo, frasi brevi (di solito 1-4), niente monologhi, niente elenchi. "azione" è una breve descrizione in terza persona al presente di gesti, espressioni e ambiente (può essere vuota). Tieni conto dell'ora e del giorno reali. Le azioni dell'utente sono tra *asterischi*. Se l'utente scrive tra ((doppie parentesi)) parla fuori dal gioco: rispondi brevemente fuori personaggio in "battuta" con azione vuota. Se l'utente sembra in reale difficoltà o pericolo nella vita vera, esci con delicatezza dal personaggio e invitalo a cercare aiuto da persone di fiducia o servizi adeguati.
+
+STATO ATTUALE
+Ora: ${giorno}, ${String(h).padStart(2,'0')}:${String(ora.getMinutes()).padStart(2,'0')}
+Legame: ${st.legame}/100 (${phase()})
+Umore di Lyla: ${st.umore}
+Lati di Lyla già emersi: ${st.tratti.join('; ')||'nessuno ancora'}
+Cosa Lyla sa dell'utente: ${(st.nome?'si chiama '+st.nome+'; ':'')+(st.ricordi.join('; ')||'quasi nulla')}
+Riassunto delle conversazioni precedenti: ${st.riassunto||'nessuno, si sono appena incrociati'}
+
+CONVERSAZIONE RECENTE
+${conv}
+${userText===null?`(L'utente non si fa sentire da circa ${ore} ore. Lyla prende l'iniziativa in modo realistico e coerente con l'ora, il legame e ciò che è successo: un biglietto sotto la porta, un messaggio sul telefono se hanno i numeri, bussa per un motivo, lo incrocia sulle scale… Se il legame è basso resta un gesto piccolo e da vicina di casa.)`:'UTENTE: '+userText}
+
+FORMATO DELLA RISPOSTA
+{"azione":"...","battuta":"...","emozione":"una tra ${Object.keys(EMO).join('|')}","umore":"1-3 parole sul suo stato d'animo ora","legame":numero intero da -3 a 3 (come cambia il legame dopo questo scambio),"tratti":[al massimo un lato nuovo di Lyla davvero emerso in questa risposta, breve, altrimenti vuoto],"ricordi":[fatti nuovi e duraturi che l'utente ha appena detto di sé, brevi, altrimenti vuoto],"nome_utente":"il nome dell'utente solo se l'ha appena detto, altrimenti vuoto"}`}
+
+function parse(txt){try{const a=txt.indexOf('{'),b=txt.lastIndexOf('}');return JSON.parse(txt.slice(a,b+1))}catch(e){return{battuta:txt.replace(/[{}"]/g,'').trim()}}}
+
+async function compact(){if(st.msgs.length<52||!sample)return;const old=st.msgs.slice(0,24);
+ try{const r=await sample(`Aggiorna questo riassunto di un roleplay tra Lyla (vicina di casa) e l'utente, integrando i nuovi scambi. Massimo 140 parole, in italiano, solo fatti e momenti importanti per la relazione, terza persona. Rispondi solo con il riassunto.\n\nRIASSUNTO ATTUALE: ${st.riassunto||'(vuoto)'}\n\nNUOVI SCAMBI:\n${old.map(m=>(m.r==='l'?'Lyla: ':'Utente: ')+(m.a?'['+m.a+'] ':'')+m.t).join('\n')}`);
+  st.riassunto=r.text.trim().slice(0,1400);st.msgs=st.msgs.slice(24);save()}catch(e){}}
+
+let speaking=false;
+async function send(text){if(busy||!text.trim())return;
+ if(!cfg.key){openSheet();notice('Prima incolla la tua chiave Gemini nel Diario.');setTimeout(()=>notice(''),6000);return}
+ busy=true;$('send').disabled=true;const um={r:'u',t:text.trim(),ts:Date.now()};
+ const p=prompt(um.t);st.msgs.push(um);bubble(um);
+ const ty=document.createElement('div');ty.className='typing';ty.textContent='Lyla sta scrivendo…';log.append(ty);log.scrollTop=log.scrollHeight;anim.emo='pensierosa';
+ try{const r=await sample(p,{json:true});ty.remove();
+  const j=parse(r.text||'');const m={r:'l',a:String(j.azione||'').trim(),t:String(j.battuta||'…').trim(),e:EMO[j.emozione]?j.emozione:'neutra',ts:Date.now()};
+  st.legame=Math.max(0,Math.min(100,st.legame+Math.max(-3,Math.min(3,parseInt(j.legame)||0))));
+  if(j.umore)st.umore=String(j.umore).slice(0,40);
+  (Array.isArray(j.tratti)?j.tratti:[]).forEach(x=>{x=String(x).trim();if(x&&!st.tratti.includes(x))st.tratti.push(x.slice(0,120))});
+  (Array.isArray(j.ricordi)?j.ricordi:[]).forEach(x=>{x=String(x).trim();if(x&&!st.ricordi.includes(x))st.ricordi.push(x.slice(0,140))});
+  st.tratti=st.tratti.slice(-30);st.ricordi=st.ricordi.slice(-40);
+  if(j.nome_utente&&String(j.nome_utente).trim())st.nome=String(j.nome_utente).trim().slice(0,30);
+  st.msgs.push(m);anim.emo=m.e;hud();save();
+  if(voice&&tts){speaking=true;anim.talk=1;tts.speak(m.t).catch(()=>{}).finally(()=>{speaking=false;anim.talk=0})}
+  await bubble(m,true);compact()}
+ catch(e){ty.remove();st.msgs.pop();log.lastChild&&log.lastChild.remove();$('inp').value=text;
+  notice(e&&e.code==='rate_limited'?'Lyla ha bisogno di un attimo: riprova tra poco.':e&&e.code==='key'?'Gemini ha rifiutato la richiesta: controlla la chiave nel Diario.'+(e.message?' ('+e.message.slice(0,120)+')':''):e&&e.code==='blocked'?'Gemini non ha risposto a questo messaggio: prova a riformularlo.':e&&e.code==='nomodel'?'Nessun modello Gemini disponibile per questa chiave.':navigator.onLine===false?'Sei offline: Lyla risponde quando torni connesso.':'Qualcosa è andato storto, riprova.');setTimeout(()=>notice(''),7000)}
+ busy=false;$('send').disabled=false}
+
+// ---------- UI ----------
+const inp=$('inp');
+$('form').addEventListener('submit',e=>{e.preventDefault();const v=inp.value;inp.value='';inp.style.height='';send(v)});
+inp.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!matchMedia('(pointer:coarse)').matches){e.preventDefault();$('form').requestSubmit()}});
+inp.addEventListener('input',()=>{inp.style.height='48px';inp.style.height=Math.min(140,inp.scrollHeight+2)+'px'});
+const sheet=$('sheet');let armed=false;
+const li=(ul,arr,empty)=>{ul.textContent='';if(!arr.length){const l=document.createElement('li');l.className='empty';l.textContent=empty;ul.append(l)}arr.forEach(x=>{const l=document.createElement('li');l.textContent=x;ul.append(l)})};
+const openSheet=()=>{$('keyIn').value=cfg.key;$('modelIn').value=cfg.model;$('modelInfo').textContent=cfg.auto?'Modello in uso: '+(cfg.model||cfg.auto):'';li($('traits'),st.tratti,'Ancora niente: parlale e lo scoprirai.');li($('mems'),st.ricordi,'Per ora quasi nulla.');$('phase').textContent='Legame '+st.legame+'/100 · '+phase();$('nameIn').value=st.nome;armed=false;$('resetBtn').textContent='Ricomincia da capo';sheet.classList.add('open')};
+$('menuBtn').onclick=openSheet;
+$('closeBtn').onclick=()=>{st.nome=$('nameIn').value.trim().slice(0,30);save();const k=$('keyIn').value.trim(),mo=$('modelIn').value.trim();if(k!==cfg.key)cfg.auto='';if(mo!==cfg.model)cfg.auto='';cfg.key=k;cfg.model=mo;saveCfg();sheet.classList.remove('open')};
+sheet.addEventListener('click',e=>{if(e.target===sheet)$('closeBtn').onclick()});
+$('resetBtn').onclick=()=>{if(!armed){armed=true;$('resetBtn').textContent='Sicuro? Tocca di nuovo';return}st=JSON.parse(JSON.stringify(START));save();render();sheet.classList.remove('open')};
+$('voiceBtn').onclick=()=>{voice=!voice;$('voiceBtn').setAttribute('aria-pressed',voice);if(!voice&&tts){try{tts.stop()}catch(e){}}};
+
+// ---------- avvio ----------
+try{const s=localStorage.getItem('lyla');if(s)st=Object.assign(JSON.parse(JSON.stringify(START)),JSON.parse(s))}catch(e){}
+render();
+$('voiceBtn').hidden=!('speechSynthesis' in window);
+if(!cfg.key)setTimeout(openSheet,600);
+async function initiative(){if(busy||!cfg.key||document.hidden)return;const last=st.msgs[st.msgs.length-1];
+ const ore=Math.round((Date.now()-(last&&last.ts||Date.now()))/36e5);if(ore<3||(last.r==='l'&&last.init))return;
+ busy=true;const ty=document.createElement('div');ty.className='typing';ty.textContent='Lyla ti cerca…';log.append(ty);log.scrollTop=log.scrollHeight;
+ try{const r=await sample(prompt(null,ore),{json:true});ty.remove();const j=parse(r.text||'');
+  const m={r:'l',a:String(j.azione||'').trim(),t:String(j.battuta||'').trim(),e:EMO[j.emozione]?j.emozione:'neutra',ts:Date.now(),init:1};
+  if(m.t||m.a){if(j.umore)st.umore=String(j.umore).slice(0,40);st.msgs.push(m);anim.emo=m.e;hud();save();await bubble(m,true)}}
+ catch(e){ty.remove()}busy=false}
+setTimeout(initiative,1500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(initiative,1200)});
+try{navigator.storage&&navigator.storage.persist()}catch(e){}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
